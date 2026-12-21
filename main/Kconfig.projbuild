@@ -1,0 +1,43 @@
+menu "MontanaTime"
+
+    comment "First-boot defaults. Once saved on the device (NVS), the stored values win."
+
+    config MT_WIFI_SSID
+        string "Wi-Fi SSID"
+        default ""
+
+    config MT_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+
+    config MT_LATITUDE
+        string "Latitude, degrees north"
+        default "46.5891"
+        help
+            Decimal degrees, south is negative. Default is Helena, Montana.
+
+    config MT_LONGITUDE
+        string "Longitude, degrees east"
+        default "-112.0391"
+        help
+            Decimal degrees, west is negative.
+
+    config MT_TIMEZONE
+        string "POSIX time zone string"
+        default "MST7MDT,M3.2.0,M11.1.0"
+        help
+            Mountain Time with US daylight saving rules by default.
+
+    config MT_NTP_SERVER
+        string "NTP server"
+        default "pool.ntp.org"
+
+    config MT_FAHRENHEIT
+        bool "Show temperatures in Fahrenheit"
+        default y
+
+    config MT_ALARM_FILE
+        string "Alarm sound file (WAV or MP3)"
+        default "/spiffs/alarm.wav"
+
+endmenu
