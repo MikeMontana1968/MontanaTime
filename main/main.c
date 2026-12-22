@@ -74,6 +74,13 @@ static bool update_weather(void)
     return true;
 }
 
+static volatile bool s_refresh_now;
+
+void app_refresh_now(void)
+{
+    s_refresh_now = true;
+}
+
 static void worker_task(void *arg)
 {
     time_t last_almanac_min = -1;
@@ -85,6 +92,12 @@ static void worker_task(void *arg)
             continue;
         }
         time_t now = time(NULL);
+
+        if (s_refresh_now) {
+            s_refresh_now = false;
+            last_almanac_min = -1;
+            next_weather = 0;
+        }
 
         /* The dial is a rolling "next 24 hours", so refresh the spans every minute. */
         if (now / 60 != last_almanac_min) {
@@ -126,10 +139,13 @@ void app_main(void)
 
     bsp_display_lock(-1);
     face_create();
+    brightness_init();
+    setup_init();
     bsp_display_unlock();
 
     alarm_init();
     net_start();
+    usb_kbd_start();
 
     xTaskCreate(worker_task, "mt_worker", 8192, NULL, 4, NULL);
     ESP_LOGI(TAG, "MontanaTime running");

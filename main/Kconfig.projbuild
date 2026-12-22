@@ -40,4 +40,24 @@ menu "MontanaTime"
         string "Alarm sound file (WAV or MP3)"
         default "/spiffs/alarm.wav"
 
+    config MT_BRIGHT_DAY
+        int "Daytime backlight brightness, percent"
+        range 1 100
+        default 100
+        help
+            Used while the sun is 6 degrees or more above the horizon.
+
+    config MT_BRIGHT_NIGHT
+        int "Night backlight brightness, percent"
+        range 1 100
+        default 10
+        help
+            Used while the sun is 6 degrees or more below the horizon (after civil
+            twilight). Between the two the brightness follows the sun.
+
+    config MT_BRIGHT_TOUCH_S
+        int "Seconds at full brightness after a touch"
+        range 1 600
+        default 10
+
 endmenu

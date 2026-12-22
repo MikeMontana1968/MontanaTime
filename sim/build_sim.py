@@ -5,7 +5,7 @@ Usage (PowerShell), from this folder:
     python build_sim.py lvgl
 
 Needs gcc on PATH. Output: face.png (what the round panel would show right now,
-with made-up weather).
+with made-up weather) and setup.png (the keyboard setup screen).
 """
 import concurrent.futures
 import pathlib
@@ -28,7 +28,8 @@ FLAGS = [
     "-include", str(here / "sim_compat.h"),
 ]
 sources = sorted((lvgl / "src").rglob("*.c")) + [
-    main / "face.c", main / "almanac.c", main / "mt_font_time.c", here / "sim_main.c",
+    main / "face.c", main / "almanac.c", main / "mt_font_time.c", main / "setup_ui.c", main / "mt_font_mono.c",
+    here / "sim_main.c",
 ]
 
 
@@ -49,28 +50,33 @@ rsp = obj / "objects.rsp"
 rsp.write_text("\n".join(str(o).replace("\\", "/") for o in objects))
 subprocess.run(["gcc", f"@{rsp}", "-lm", "-o", str(exe)], check=True)
 
-raw = obj / "face.bgra"
-subprocess.run([str(exe), str(raw)], check=True)
-
-# BGRA -> RGB PNG, blacking out everything outside the round panel.
 W = H = 800
-data = raw.read_bytes()
-rows = bytearray()
-for y in range(H):
-    rows.append(0)
-    for x in range(W):
-        if (x - 399.5) ** 2 + (y - 399.5) ** 2 > 400 ** 2:
-            rows += b"\x20\x20\x20"
-        else:
-            b, g, r = data[(y * W + x) * 4:(y * W + x) * 4 + 3]
-            rows += bytes((r, g, b))
 
 
 def chunk(tag, body):
     return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body))
 
 
-png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0)) \
-    + chunk(b"IDAT", zlib.compress(bytes(rows), 6)) + chunk(b"IEND", b"")
-(here / "face.png").write_bytes(png)
-print("wrote", here / "face.png")
+def render(name, *args):
+    """Run the simulator and turn its BGRA frame into <name>.png, greying out
+    everything outside the round panel."""
+    raw = obj / f"{name}.bgra"
+    subprocess.run([str(exe), str(raw), *args], check=True)
+    data = raw.read_bytes()
+    rows = bytearray()
+    for y in range(H):
+        rows.append(0)
+        for x in range(W):
+            if (x - 399.5) ** 2 + (y - 399.5) ** 2 > 400 ** 2:
+                rows += b"\x20\x20\x20"
+            else:
+                b, g, r = data[(y * W + x) * 4:(y * W + x) * 4 + 3]
+                rows += bytes((r, g, b))
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0)) \
+        + chunk(b"IDAT", zlib.compress(bytes(rows), 6)) + chunk(b"IEND", b"")
+    (here / f"{name}.png").write_bytes(png)
+    print("wrote", here / f"{name}.png")
+
+
+render("face")
+render("setup", "setup")

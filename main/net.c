@@ -9,6 +9,7 @@
 #include "esp_netif_sntp.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "freertos/timers.h"
 #include "sdkconfig.h"
 
@@ -17,6 +18,7 @@
 static const char *TAG = "net";
 
 static volatile bool s_connected;
+static bool s_started;
 static TimerHandle_t s_retry_timer;
 
 bool net_is_connected(void)
@@ -68,21 +70,43 @@ void net_start(void)
     esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG(CONFIG_MT_NTP_SERVER);
     esp_netif_sntp_init(&sntp);
 
-    if (g_set.ssid[0] == '\0') {
-        ESP_LOGW(TAG, "No Wi-Fi SSID configured: clock will not sync (set it in menuconfig > MontanaTime)");
-        return;
-    }
-
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
     ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL, NULL));
     ESP_ERROR_CHECK(esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL, NULL));
 
-    wifi_config_t wc = { 0 };
-    strlcpy((char *)wc.sta.ssid, g_set.ssid, sizeof(wc.sta.ssid));
-    strlcpy((char *)wc.sta.password, g_set.password, sizeof(wc.sta.password));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wc));
-    ESP_ERROR_CHECK(esp_wifi_start());
-    ESP_LOGI(TAG, "Connecting to \"%s\"", g_set.ssid);
+
+    if (g_set.ssid[0] == '\0') {
+        ESP_LOGW(TAG, "No Wi-Fi configured yet: plug in a USB keyboard to set it up");
+        return;
+    }
+    net_set_wifi(g_set.ssid, g_set.password);
+}
+
+void net_set_wifi(const char *ssid, const char *password)
+{
+    wifi_config_t wc = { 0 };
+    strlcpy((char *)wc.sta.ssid, ssid, sizeof(wc.sta.ssid));
+    strlcpy((char *)wc.sta.password, password, sizeof(wc.sta.password));
+
+    ESP_LOGI(TAG, "Connecting to \"%s\"", ssid);
+    if (!s_started) {
+        esp_wifi_set_config(WIFI_IF_STA, &wc);
+        s_started = esp_wifi_start() == ESP_OK; /* the start event triggers the first connect */
+        return;
+    }
+    xTimerStop(s_retry_timer, 0);
+    esp_wifi_disconnect(); /* the disconnect event restarts the retry timer */
+    set_wifi_flag(false);
+    esp_wifi_set_config(WIFI_IF_STA, &wc);
+    esp_wifi_connect();
+}
+
+bool net_wait_connected(int timeout_ms)
+{
+    for (int waited = 0; waited < timeout_ms && !s_connected; waited += 100) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+    return s_connected;
 }

@@ -26,3 +26,7 @@ dependencies:
         version: ">=2.12,<3.0"
       - if: "idf_version < 6.0"
         version: "1.4.*"
+
+  # USB keyboard for the setup screen
+  espressif/usb_host_hid:
+    version: "^1.0.3"

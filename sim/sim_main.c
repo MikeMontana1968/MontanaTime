@@ -3,6 +3,7 @@
  * Renders face.c with the real LVGL software renderer into a raw 800x800 BGRA
  * file; build_sim.py compiles this and converts the frame to a PNG.
  * Weather here is made up; sun and moon come from the real almanac code.
+ * With "setup" as a second argument it shows the keyboard setup screen instead.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -86,6 +87,14 @@ int main(int argc, char **argv)
     lv_display_set_flush_cb(disp, flush_cb);
 
     face_create();
+
+    /* "setup" as the second argument: show the keyboard setup screen, mid-entry. */
+    if (argc > 2 && strcmp(argv[2], "setup") == 0) {
+        setup_ui_open("Bobcat-2G", "trout&elk-1889", "", "");
+        for (const char *p = "5960"; *p; p++) {
+            setup_ui_key(*p);
+        }
+    }
 
     /* Land in the first half of a second so the blinking seconds dot is lit. */
     struct timeval tv;

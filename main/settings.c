@@ -10,7 +10,7 @@
 
 #include "app.h"
 
-#define SETTINGS_VERSION 1
+#define SETTINGS_VERSION 2
 #define NVS_NAMESPACE "montanatime"
 #define NVS_KEY "settings"
 

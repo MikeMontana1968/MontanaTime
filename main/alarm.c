@@ -266,6 +266,11 @@ static void ring_start(time_t now)
     sound_start();
 }
 
+bool alarm_is_ringing(void)
+{
+    return s_state == ALARM_RINGING;
+}
+
 void alarm_tick(time_t now)
 {
     switch (s_state) {

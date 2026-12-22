@@ -7,7 +7,14 @@ idf_component_register(
         "almanac.c"
         "face.c"
         "alarm.c"
+        "brightness.c"
+        "kbd_decode.c"
+        "usb_kbd.c"
+        "geo.c"
+        "setup_ui.c"
+        "setup.c"
         "mt_font_time.c"
+        "mt_font_mono.c"
     INCLUDE_DIRS ".")
 
 # Default alarm sound(s): everything in ../spiffs is flashed to the "storage" partition.

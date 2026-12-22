@@ -18,10 +18,17 @@ A 24-hour almanac clock for the Waveshare **ESP32-P4-WIFI6-Touch-LCD-3.4C**
   longitude.
 - A yellow triangle marks local solar noon. A moon phase icon, name and illuminated
   percentage sit on the bottom line, below the temperature and alarm.
+- The backlight follows the sun: full brightness by day, dim (10 %) after civil twilight,
+  fading between the two as the sun passes through 6 degrees either side of the horizon.
+  A touch brings it to full for 10 seconds; a ringing alarm ramps it to full.
 - Weather icon and temperature every 3 hours around the dial, from Open-Meteo. The slots
   sit on the half hours (1:30, 4:30, 7:30 ...) so they clear the large time digits.
 - Alarm: tap the time to set it. At the alarm time a WAV or MP3 plays in a loop with
   Snooze and Stop buttons on the touchscreen.
+
+- Setup with a USB keyboard: plug one into the Type-A port and a text screen asks for the
+  Wi-Fi name, Wi-Fi password and a US zip code. Latitude, longitude and time zone are looked
+  up from the zip.
 
 The dial is a rolling **next 24 hours**: anything clockwise of the red marker is ahead of
 you, and the spot just behind the marker is about 24 hours away. An arc end with a round
@@ -32,7 +39,10 @@ cap is a real rise or set.
 | Part | Checked how |
 | --- | --- |
 | Sun / moon math (`main/almanac.c`) | Host unit test, `test/almanac_test.c`: passes |
+| Backlight levels and ramps (`main/brightness.c`) | Host unit test, `test/brightness_test.c`: passes |
 | Clock face (`main/face.c`) | Built against LVGL 9.5.0 on a PC and rendered: `sim/face.png` |
+| Keyboard decoding, time zone table, zip lookup parsing (`main/kbd_decode.c`, `main/geo.c`) | Host unit test, `test/setup_test.c`: passes |
+| Setup screen (`main/setup_ui.c`) | Built against LVGL 9.5.0 on a PC and rendered: `sim/setup.png` |
 | Alarm screens (`main/alarm.c`) | Syntax-checked against LVGL 9.5.0 with stubbed board headers |
 | Whole firmware | Compiles and links with ESP-IDF v5.5.5 (no warnings in the app code) |
 | Anything on the real board | **Not tested** |
@@ -56,8 +66,9 @@ idf.py set-target esp32p4
 idf.py menuconfig
 ```
 
-Under **MontanaTime** set the Wi-Fi SSID and password, latitude, longitude and time zone.
-Then, with the board on the **USB TO UART** Type-C port:
+`menuconfig` is optional: everything under **MontanaTime** there is only a first-boot default,
+and Wi-Fi and location are normally entered on the device (see Setup below). Then, with the
+board on the **USB TO UART** Type-C port:
 
 ```powershell
 idf.py -p COM5 flash monitor
@@ -69,6 +80,24 @@ chip, rebuild with the override file:
 ```powershell
 idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.rev1_3" fullclean build
 ```
+
+## Setup
+
+![Setup screen preview](sim/setup.png)
+
+Plug a USB keyboard into the **USB-OTG** Type-A port. The setup screen opens by itself.
+
+- Type the Wi-Fi name, Wi-Fi password and a 5-digit US zip code. Enter, Tab or the down arrow
+  moves to the next field; Shift+Tab or the up arrow moves back.
+- Enter on the zip code saves: the clock joins the network, looks the zip up with Open-Meteo's
+  geocoding service, stores latitude, longitude and time zone, and returns to the clock face.
+  It stays on the setup screen only if something fails (wrong password, zip not found).
+- Esc, or unplugging the keyboard, leaves without saving. While the keyboard stays plugged
+  in, any key opens setup again.
+
+The password is shown as typed. US keyboard layout. The keyboard must offer the standard
+"boot" keyboard interface, which ordinary wired keyboards and most wireless receivers do.
+Temperatures are Fahrenheit unless changed in `menuconfig`.
 
 ## Alarm sound
 
@@ -84,7 +113,20 @@ Sun and moon test:
 gcc -O2 -I main test/almanac_test.c main/almanac.c -lm -o test/almanac_test.exe; ./test/almanac_test.exe
 ```
 
-Face preview (writes `sim/face.png`, weather is made up): see the top of `sim/build_sim.py`.
+Backlight test:
+
+```powershell
+gcc -O2 -DMT_HOST_TEST -I main test/brightness_test.c main/brightness.c main/almanac.c -lm -o test/brightness_test.exe; ./test/brightness_test.exe
+```
+
+Setup logic test (cJSON comes from ESP-IDF):
+
+```powershell
+$j = "C:/esp/esp-idf-v5.5.5/components/json/cJSON"; gcc -O2 -DMT_HOST_TEST -I main -I $j test/setup_test.c main/kbd_decode.c main/geo.c $j/cJSON.c -lm -o test/setup_test.exe; ./test/setup_test.exe
+```
+
+Screen previews (writes `sim/face.png` with made-up weather, and `sim/setup.png`): see the top
+of `sim/build_sim.py`.
 
 ## Hardware notes
 
@@ -100,11 +142,12 @@ Taken from Waveshare's schematic and BSP (`waveshare/esp32_p4_wifi6_touch_lcd_xc
 
 ## Not done yet
 
-- On-device configuration (Wi-Fi, location, time zone): currently set in `menuconfig`.
-- USB keyboard / mouse input.
+- Setup for anything beyond Wi-Fi and zip code (units, brightness levels, alarm sound).
+- Zip codes outside the US, and manual latitude / longitude entry.
 - Alarm sounds from the microSD card.
 
 ## Credits
 
 The clock digits are rendered from Montserrat Bold (SIL Open Font License), stretched 20% taller and converted with
-`lv_font_conv`. Weather data comes from Open-Meteo.
+`lv_font_conv`. The setup screen uses Cascadia Mono (SIL Open Font License). Weather and zip
+code data come from Open-Meteo.

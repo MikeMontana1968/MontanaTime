@@ -646,7 +646,7 @@ static void tick_cb(lv_timer_t *t)
 
     if (!time_is_valid()) {
         const char *status = g_set.ssid[0] ? (s_snap.wifi_up ? "Waiting for network time" : "Connecting to Wi-Fi")
-                                           : "No Wi-Fi configured";
+                                           : "Plug in a USB keyboard to set up";
         if (strcmp(lv_label_get_text(s_info), status) != 0) {
             lv_label_set_text(s_info, status);
         }
