@@ -9,14 +9,15 @@
  *             gradients either side of yellow daylight)
  *   328..364  grey moon arc, directly inside the sun arc, fading in at
  *             moonrise and out at moonset
- *   364       on the line between the two arcs: large numerals at 6, 12, 18
- *             and 24, a short mark at every other hour (both white with a
- *             black outline so they read on yellow, grey or black)
+ *   328..400  hour marks across the full width of both arcs, except at 6, 12,
+ *             18 and 24, which get large numerals centred at 364 (both white
+ *             with a black outline so they read on yellow, grey or black)
  *   376..400  blinking seconds mark
- *   338..362  solar-noon triangle, in the moon band, pointing at the sun band
- *   317       temperatures, with their weather icons inside them at 276, every
- *             WX_STEP_H hours on the half hour
- *   centre    moon phase, date, HH:MM, current temperature / alarm
+ *   342..362  solar-noon triangle, in the moon band, pointing at the sun band
+ *   334       temperatures, on the inner edge of the moon band, with their
+ *             weather icons inside them at 292, every WX_STEP_H hours on the
+ *             half hour
+ *   centre    date, HH:MM, current temperature / alarm, moon phase
  */
 #include <math.h>
 #include <stdio.h>
@@ -39,14 +40,15 @@ LV_FONT_DECLARE(mt_font_time);
 #define R_TICK_OUT 400
 #define R_TICK_HOUR 376
 #define R_NUMERAL 364
-#define R_WX_ICON 276
-#define R_WX_TEMP 317
+#define R_WX_ICON 292
+#define R_WX_TEMP 334
 #define WX_STEP_H 3
 
 #define C_BG lv_color_black()
 #define C_SUN lv_color_hex(0xFFD21F)
 #define C_MOON lv_color_white()
-#define C_MOON_ARC lv_color_hex(0x7C848E)
+#define C_HOUR_MARK lv_color_hex(0xFBFBFB)
+#define C_MOON_ARC lv_color_hex(0x3E4247)
 #define MOON_FADE_DEG 10.0f /* the moon arc fades over this much dial (40 minutes) at rise and set */
 #define C_DAWN_BLUE lv_color_hex(0x1E6BFF)   /* civil dawn */
 #define C_SUNSET lv_color_hex(0xFF6A00)      /* sunset */
@@ -311,7 +313,7 @@ static void draw_solar_noon(lv_layer_t *l)
     /* Black underlay first, then the yellow triangle 3 px smaller all round. */
     for (int pass = 0; pass < 2; pass++) {
         float grow = pass == 0 ? 3.0f : 0.0f;
-        float tip = R_MOON_OUT - 2 + 2 * grow, base = R_MOON_OUT - 26 - grow, half = 12 + 1.5f * grow;
+        float tip = R_MOON_OUT - 2 + 2 * grow, base = R_MOON_OUT - 22 - grow, half = 11 + 1.5f * grow;
         d.color = pass == 0 ? lv_color_black() : C_SUN;
         d.p[0].x = CX + tip * ux;
         d.p[0].y = CY + tip * uy;
@@ -477,8 +479,8 @@ static void dial_draw_cb(lv_event_t *e)
         draw_moon_arc(l);
     }
 
-    /* On the line between the arcs: big numerals at the four cardinal hours,
-       a short outlined mark at the others. */
+    /* Big numerals at the four cardinal hours; at the others an outlined mark
+       across the full width of both arcs. */
     for (int h = 0; h < 24; h++) {
         float a = hour_to_angle(h);
         if (h % 6 == 0) {
@@ -488,8 +490,8 @@ static void dial_draw_cb(lv_event_t *e)
             polar(a, R_NUMERAL, &x, &y);
             draw_text_outlined(l, x, y, buf, &lv_font_montserrat_48);
         } else {
-            draw_stroke(l, a, R_NUMERAL - 14, R_NUMERAL + 14, lv_color_black(), 10);
-            draw_stroke(l, a, R_NUMERAL - 12, R_NUMERAL + 12, lv_color_white(), 4);
+            draw_stroke(l, a, R_MOON_OUT - W_MOON - 2, R_SUN_OUT, lv_color_black(), 10);
+            draw_stroke(l, a, R_MOON_OUT - W_MOON, R_SUN_OUT, C_HOUR_MARK, 4);
         }
     }
 
@@ -606,7 +608,7 @@ static void update_center(const struct tm *tm, time_t now)
     lv_label_set_text_fmt(s_time, "%02d:%02d", tm->tm_hour, tm->tm_min);
     lv_label_set_text_fmt(s_date, "%s %s %d", days[tm->tm_wday], months[tm->tm_mon], tm->tm_mday);
 
-    /* Above the time: moon phase icon, name and illuminated percentage. */
+    /* Bottom line: moon phase icon, name and illuminated percentage. */
     lv_label_set_text_fmt(s_info, "%s %d%%", moon_phase_name(s_snap.moon_phase),
                           (int)lroundf(s_snap.moon_illum * 100.0f));
     lv_obj_update_layout(s_info);
@@ -706,7 +708,7 @@ void face_create(void)
     lv_obj_remove_flag(s_seconds, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(s_seconds, seconds_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
 
-    s_info = make_label(scr, &lv_font_montserrat_20, C_DIM, -164);
+    s_info = make_label(scr, &lv_font_montserrat_20, C_DIM, 168);
     lv_obj_set_x(s_info, 20); /* leaves room for the moon icon on its left */
     s_date = make_label(scr, &lv_font_montserrat_28, lv_color_white(), -124);
     s_time = make_label(scr, &mt_font_time, lv_color_white(), 0);

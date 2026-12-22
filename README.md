@@ -9,7 +9,7 @@ A 24-hour almanac clock for the Waveshare **ESP32-P4-WIFI6-Touch-LCD-3.4C**
 
 - Time from NTP, shown as large `HH:MM` in the centre.
 - 24-hour dial: noon at the top, midnight (24) at the bottom. Large numerals at 6, 12, 18
-  and 24, a short mark at every other hour. A red marker shows where "now" is on the dial.
+  and 24, a mark across both arcs at every other hour. A red marker shows where "now" is on the dial.
 - A blinking white segment (1 Hz, black stroke either side) steps around the rim once a
   minute to mark the current second.
 - On the outside edge, a sun arc coloured by the sun's altitude (twilight gradients either
@@ -17,7 +17,7 @@ A 24-hour almanac clock for the Waveshare **ESP32-P4-WIFI6-Touch-LCD-3.4C**
   moonrise and out at moonset. Both are calculated on the device from latitude and
   longitude.
 - A yellow triangle marks local solar noon. A moon phase icon, name and illuminated
-  percentage sit above the time.
+  percentage sit on the bottom line, below the temperature and alarm.
 - Weather icon and temperature every 3 hours around the dial, from Open-Meteo. The slots
   sit on the half hours (1:30, 4:30, 7:30 ...) so they clear the large time digits.
 - Alarm: tap the time to set it. At the alarm time a WAV or MP3 plays in a loop with
@@ -106,5 +106,5 @@ Taken from Waveshare's schematic and BSP (`waveshare/esp32_p4_wifi6_touch_lcd_xc
 
 ## Credits
 
-The clock digits are rendered from Montserrat Bold (SIL Open Font License), converted with
+The clock digits are rendered from Montserrat Bold (SIL Open Font License), stretched 20% taller and converted with
 `lv_font_conv`. Weather data comes from Open-Meteo.
