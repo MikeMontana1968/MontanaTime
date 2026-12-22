@@ -141,6 +141,27 @@ $j = "C:/esp/esp-idf-v5.5.5/components/json/cJSON"; gcc -O2 -DMT_HOST_TEST -I ma
 Screen previews (writes `sim/face.png` with made-up weather, and `sim/setup.png`): see the top
 of `sim/build_sim.py`.
 
+## Case
+
+A 3D-printable back case in the style of a pocket watch, modelled in FreeCAD. It is a first
+pass and has not been printed.
+
+| Case with the clock face | Back |
+|---|---|
+| ![Case with face](case/render_face.png) | ![Back of the case](case/render_back.png) |
+
+- `case/case.py` builds the model: open FreeCAD and run it as a macro. Every dimension is a
+  named number at the top of the file; change one and run it again.
+- `case/montanatime_case.FCStd` is the built model.
+- Two printed parts, glued and located by two 4 mm pins: the **shell** prints back-down with
+  the opening up, the **base** prints on its desk face. Neither should need supports.
+- The display snaps in from the front under a thin lip and leans back 15 degrees. The board
+  sits with its USB-C sockets down; a right-angle plug runs through the base and out the
+  back. The USB-A keyboard port has an opening on the left side.
+- A pocket under the base takes 1 in x 2 in steel flat bar, up to 3/4 in thick, as ballast.
+- Board position, screw positions and the screw thread were read off Waveshare's dimension
+  drawing and must be measured on a real board before printing.
+
 ## Hardware notes
 
 Taken from Waveshare's schematic and BSP (`waveshare/esp32_p4_wifi6_touch_lcd_xc` 3.0.1):

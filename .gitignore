@@ -6,3 +6,6 @@ dependencies.lock
 test/*.exe
 sim/build/
 sim/lvgl/
+*.FCBak
+*.FCStd1
+__pycache__/
