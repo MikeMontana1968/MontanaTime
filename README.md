@@ -23,8 +23,12 @@ A 24-hour almanac clock for the Waveshare **ESP32-P4-WIFI6-Touch-LCD-3.4C**
   A touch brings it to full for 10 seconds; a ringing alarm ramps it to full.
 - Weather icon and temperature every 3 hours around the dial, from Open-Meteo. The slots
   sit on the half hours (1:30, 4:30, 7:30 ...) so they clear the large time digits.
-- Alarm: tap the time to set it. At the alarm time a WAV or MP3 plays in a loop with
-  Snooze and Stop buttons on the touchscreen.
+- Alarm, set from the face: hold a finger on the rim for most of a second and the alarm is
+  set to that time of day, to the nearest half hour. A green tab on the rim marks it. Hold
+  on the bell line under the time to switch it off (or back on). Tapping the time opens an
+  editor for exact minutes.
+- When the alarm rings an MP3 plays over and over. Touching the screen snoozes it for 9
+  minutes, as many times as you like; touching with three fingers stops it.
 
 - Setup with a USB keyboard: plug one into the Type-A port and a text screen asks for the
   Wi-Fi name, Wi-Fi password and a US zip code. Latitude, longitude and time zone are looked
@@ -43,7 +47,8 @@ cap is a real rise or set.
 | Clock face (`main/face.c`) | Built against LVGL 9.5.0 on a PC and rendered: `sim/face.png` |
 | Keyboard decoding, time zone table, zip lookup parsing (`main/kbd_decode.c`, `main/geo.c`) | Host unit test, `test/setup_test.c`: passes |
 | Setup screen (`main/setup_ui.c`) | Built against LVGL 9.5.0 on a PC and rendered: `sim/setup.png` |
-| Alarm screens (`main/alarm.c`) | Syntax-checked against LVGL 9.5.0 with stubbed board headers |
+| Rim touch to alarm time (`main/rim.c`) | Host unit test, `test/rim_test.c`: passes |
+| Alarm screens, snooze and three-finger stop (`main/alarm.c`) | Compiles in the firmware build only |
 | Whole firmware | Compiles and links with ESP-IDF v5.5.5 (no warnings in the app code) |
 | Anything on the real board | **Not tested** |
 
@@ -102,8 +107,10 @@ Temperatures are Fahrenheit unless changed in `menuconfig`.
 ## Alarm sound
 
 Files in `spiffs/` are flashed to the device as `/spiffs/...`. The default is
-`/spiffs/alarm.wav` (a short chime). Drop in your own WAV or MP3 and point
-**MontanaTime > Alarm sound file** at it. A speaker (8 ohm, 2 W) goes on the SPK header.
+`/spiffs/alarm.mp3` (a short chime, repeated while the alarm rings). Replace that file with
+your own MP3, or add another MP3 or WAV and point **MontanaTime > Alarm sound file** at it.
+`alarm_set.wav` and `alarm_off.wav` are the confirmation sounds for setting the alarm on the
+face. Unanswered, the alarm gives up after ten minutes. A speaker (8 ohm, 2 W) goes on the SPK header.
 
 ## PC tools
 
@@ -117,6 +124,12 @@ Backlight test:
 
 ```powershell
 gcc -O2 -DMT_HOST_TEST -I main test/brightness_test.c main/brightness.c main/almanac.c -lm -o test/brightness_test.exe; ./test/brightness_test.exe
+```
+
+Rim touch test:
+
+```powershell
+gcc -O2 -I main test/rim_test.c main/rim.c -lm -o test/rim_test.exe; ./test/rim_test.exe
 ```
 
 Setup logic test (cJSON comes from ESP-IDF):

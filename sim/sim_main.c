@@ -25,6 +25,8 @@ void model_lock(void) {}
 void model_unlock(void) {}
 bool time_is_valid(void) { return true; }
 void alarm_open_editor(void) {}
+void alarm_set(int hour, int min) {}
+void alarm_set_enabled(bool on) {}
 
 static uint32_t s_fb[W * H];
 static uint8_t s_draw_buf[W * H * 4];

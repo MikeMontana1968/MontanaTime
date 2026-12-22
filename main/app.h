@@ -93,6 +93,13 @@ void alarm_init(void);
 void alarm_tick(time_t now);     /* call about once a second from the worker task */
 void alarm_open_editor(void);    /* call from LVGL context (e.g. a click handler) */
 bool alarm_is_ringing(void);
+/* Both from LVGL context; they save, play a short confirmation sound and refresh the face. */
+void alarm_set(int hour, int min);  /* sets the time and switches the alarm on */
+void alarm_set_enabled(bool on);
+
+/* Touch offset from the centre of the dial, in pixels -> alarm time on the nearest half hour.
+   False if the touch is not on the rim. */
+bool mt_rim_to_alarm(int dx, int dy, int *hour, int *min);
 
 void brightness_init(void);      /* call with the display lock held */
 /* Backlight percent wanted for a sun altitude: night_pct at -6 deg or lower, day_pct at +6 or higher. */

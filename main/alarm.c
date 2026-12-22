@@ -1,6 +1,8 @@
 /*
- * Alarm: plays a WAV or MP3 through the ES8311 codec at the set time, with
- * Snooze / Stop on the touchscreen and a simple editor (tap the time to open it).
+ * Alarm: plays an MP3 or WAV through the ES8311 codec at the set time, over
+ * and over. Touching the screen snoozes it; three fingers stop it. The time
+ * is set from the clock face (long hold on the rim) or in a simple editor
+ * (tap the time to open it).
  *
  * alarm_tick() runs in the worker task and owns the state machine. Touch handlers
  * run in the LVGL task and only raise request flags.
@@ -11,10 +13,12 @@
 #include "audio_player.h"
 #include "bsp/esp-bsp.h"
 #include "esp_codec_dev.h"
+#include "esp_lcd_touch.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lvgl.h"
+#include "sdkconfig.h"
 
 #include "app.h"
 
@@ -22,6 +26,8 @@ static const char *TAG = "alarm";
 
 #define RING_MAX_S (10 * 60) /* give up after ten minutes of ringing */
 #define FALLBACK_FILE "/spiffs/alarm.wav"
+#define SET_SOUND "/spiffs/alarm_set.wav"
+#define OFF_SOUND "/spiffs/alarm_off.wav"
 
 typedef enum { ALARM_IDLE, ALARM_RINGING, ALARM_SNOOZED } alarm_state_t;
 
@@ -97,14 +103,88 @@ static void sound_stop(void)
 
 /* ---------- touch UI ---------- */
 
+#define STOP_FINGERS 3
+
+/*
+ * How many fingers are on the glass right now, or -1 if that cannot be read.
+ *
+ * LVGL is given one pointer, so the count comes straight from the touch
+ * controller, which tracks up to five. The board package keeps the controller
+ * handle to itself; it is reached here through the display adapter's touch
+ * context (esp_lvgl_adapter 0.6: a magic word, then the handle). If a later
+ * adapter version changes that, the magic check fails and this returns -1.
+ * Call from the LVGL task, which is also where the adapter reads the panel.
+ */
+static int fingers_down(void)
+{
+    static esp_lcd_touch_handle_t tp;
+    static bool looked;
+    if (!looked) {
+        looked = true;
+        for (lv_indev_t *indev = lv_indev_get_next(NULL); indev && !tp; indev = lv_indev_get_next(indev)) {
+            const struct {
+                uint32_t magic;
+                esp_lcd_touch_handle_t handle;
+            } *ctx = lv_indev_get_driver_data(indev);
+            if (lv_indev_get_type(indev) == LV_INDEV_TYPE_POINTER && ctx && ctx->magic == UINT32_C(0x54435458)) {
+                tp = ctx->handle;
+            }
+        }
+        if (!tp) {
+            ESP_LOGW(TAG, "Touch controller not reachable: hold to stop instead of three fingers");
+        }
+    }
+    if (!tp) {
+        return -1;
+    }
+    esp_lcd_touch_point_data_t pts[CONFIG_ESP_LCD_TOUCH_MAX_POINTS];
+    uint8_t n = 0;
+    if (esp_lcd_touch_get_data(tp, pts, &n, CONFIG_ESP_LCD_TOUCH_MAX_POINTS) != ESP_OK) {
+        return -1;
+    }
+    return n;
+}
+
+static lv_timer_t *s_finger_timer;
+
+/* While ringing or snoozed: three fingers anywhere on the glass ends the alarm. */
+static void finger_timer_cb(lv_timer_t *t)
+{
+    if (fingers_down() >= STOP_FINGERS) {
+        s_req_stop = true;
+    }
+}
+
+/* Ringing: lifting a touch that never reached three fingers snoozes. */
+static void ring_released(lv_event_t *e)
+{
+    if (!s_req_stop) {
+        s_req_snooze = true;
+    }
+}
+
+/* Ringing, and only when fingers cannot be counted: a long hold stops instead. */
+static void ring_long_pressed(lv_event_t *e)
+{
+    if (fingers_down() < 0) {
+        s_req_stop = true;
+    }
+}
+
 static void stop_clicked(lv_event_t *e)
 {
     s_req_stop = true;
 }
 
-static void snooze_clicked(lv_event_t *e)
+static lv_obj_t *ring_text(lv_obj_t *parent, const char *txt, const lv_font_t *font, lv_color_t color, int y)
 {
-    s_req_snooze = true;
+    lv_obj_t *l = lv_label_create(parent);
+    lv_label_set_text(l, txt);
+    lv_obj_set_style_text_font(l, font, 0);
+    lv_obj_set_style_text_color(l, color, 0);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(l, LV_ALIGN_CENTER, 0, y);
+    return l;
 }
 
 static lv_obj_t *make_panel(lv_opa_t opa)
@@ -151,23 +231,32 @@ static void ui_show_state(void)
         s_snooze_chip = NULL;
     }
 
-    if (s_state == ALARM_RINGING) {
-        s_ring_panel = make_panel(LV_OPA_90);
-        lv_obj_t *title = lv_label_create(s_ring_panel);
-        lv_label_set_text_fmt(title, LV_SYMBOL_BELL " %02d:%02d", g_set.alarm_hour, g_set.alarm_min);
-        lv_obj_set_style_text_font(title, &lv_font_montserrat_48, 0);
-        lv_obj_set_style_text_color(title, lv_color_white(), 0);
-        lv_obj_align(title, LV_ALIGN_CENTER, 0, -190);
+    if (s_finger_timer) {
+        lv_timer_delete(s_finger_timer);
+        s_finger_timer = NULL;
+    }
+    if (s_state != ALARM_IDLE) {
+        s_finger_timer = lv_timer_create(finger_timer_cb, 40, NULL);
+    }
 
-        char txt[24];
-        snprintf(txt, sizeof(txt), "Snooze\n%d min", g_set.snooze_min);
-        make_button(s_ring_panel, txt, lv_color_hex(0x2A6FDB), 240, 240, -140, 30, snooze_clicked);
-        make_button(s_ring_panel, "Stop", lv_color_hex(0xD23B30), 240, 240, 140, 30, stop_clicked);
+    if (s_state == ALARM_RINGING) {
+        /* The whole screen is the snooze button. */
+        s_ring_panel = make_panel(LV_OPA_90);
+        lv_obj_add_event_cb(s_ring_panel, ring_released, LV_EVENT_RELEASED, NULL);
+        lv_obj_add_event_cb(s_ring_panel, ring_long_pressed, LV_EVENT_LONG_PRESSED, NULL);
+
+        char txt[48];
+        snprintf(txt, sizeof(txt), LV_SYMBOL_BELL " %02d:%02d", g_set.alarm_hour, g_set.alarm_min);
+        ring_text(s_ring_panel, txt, &lv_font_montserrat_48, lv_color_white(), -120);
+        snprintf(txt, sizeof(txt), "Touch to snooze %d min", g_set.snooze_min);
+        ring_text(s_ring_panel, txt, &lv_font_montserrat_28, lv_color_hex(0x7FB2FF), 10);
+        ring_text(s_ring_panel, fingers_down() < 0 ? "Hold to stop" : "Three fingers to stop",
+                  &lv_font_montserrat_28, lv_color_hex(0xFF8A80), 70);
     } else if (s_state == ALARM_SNOOZED) {
         struct tm tm;
         localtime_r(&s_snooze_until, &tm);
         char txt[40];
-        snprintf(txt, sizeof(txt), "Snoozing to %02d:%02d - cancel", tm.tm_hour, tm.tm_min);
+        snprintf(txt, sizeof(txt), "Snoozing to %02d:%02d - stop", tm.tm_hour, tm.tm_min);
         s_snooze_chip = make_button(lv_layer_top(), txt, lv_color_hex(0x2A6FDB), 420, 64, 0, 180, stop_clicked);
     }
 
@@ -264,6 +353,46 @@ static void ring_start(time_t now)
     s_ring_started = now;
     set_state(ALARM_RINGING);
     sound_start();
+}
+
+/* Short confirmation sound for a change made on the face. */
+static void blip(const char *path)
+{
+    if (!s_audio_ok || s_state == ALARM_RINGING) {
+        return;
+    }
+    FILE *fp = fopen(path, "rb");
+    if (fp && audio_player_play(fp) != ESP_OK) { /* the player closes fp */
+        ESP_LOGW(TAG, "Could not play %s", path);
+    }
+}
+
+static void changed(const char *sound)
+{
+    settings_save();
+    ESP_LOGI(TAG, "Alarm %s at %02d:%02d", g_set.alarm_on ? "on" : "off", g_set.alarm_hour, g_set.alarm_min);
+    s_last_fired_min = time(NULL) / 60; /* never ring in the very minute it was set */
+    if (s_state == ALARM_SNOOZED) {
+        s_req_stop = true; /* a new setting replaces a pending snooze */
+    }
+    blip(sound);
+    model_lock();
+    g_model.revision++; /* make the face redraw its alarm indicator */
+    model_unlock();
+}
+
+void alarm_set(int hour, int min)
+{
+    g_set.alarm_hour = (uint8_t)hour;
+    g_set.alarm_min = (uint8_t)min;
+    g_set.alarm_on = true;
+    changed(SET_SOUND);
+}
+
+void alarm_set_enabled(bool on)
+{
+    g_set.alarm_on = on;
+    changed(on ? SET_SOUND : OFF_SOUND);
 }
 
 bool alarm_is_ringing(void)

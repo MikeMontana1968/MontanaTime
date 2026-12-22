@@ -13,6 +13,7 @@
  *             18 and 24, which get large numerals centred at 364 (both white
  *             with a black outline so they read on yellow, grey or black)
  *   376..400  blinking seconds mark
+ *   386..400  green tab at the alarm time, when the alarm is on
  *   342..362  solar-noon triangle, in the moon band, pointing at the sun band
  *   334       temperatures, on the inner edge of the moon band, with their
  *             weather icons inside them at 292, every WX_STEP_H hours on the
@@ -60,6 +61,8 @@ LV_FONT_DECLARE(mt_font_time);
 #define ALT_HORIZON (-0.833f) /* sunrise / sunset */
 #define ALT_GOLDEN 6.0f     /* evening: yellow starts turning orange below this */
 #define C_NOW lv_color_hex(0xFF4030)
+#define C_ALARM lv_color_hex(0x3CFF6B)
+#define LONG_PRESS_MS 800 /* long enough that wiping the glass does not set the alarm */
 #define C_MOON_DARK lv_color_hex(0x343A40)
 #define C_DIM lv_color_hex(0x9AA0A6)
 #define C_CLOUD lv_color_hex(0xC4CCD4)
@@ -495,6 +498,13 @@ static void dial_draw_cb(lv_event_t *e)
         }
     }
 
+    /* Alarm: a green tab on the outer edge at the alarm time. */
+    if (g_set.alarm_on) {
+        float a = hour_to_angle(g_set.alarm_hour + g_set.alarm_min / 60.0f);
+        draw_dial_arc(l, R_SUN_OUT, 16, a - 4.0f, a + 4.0f, lv_color_black());
+        draw_dial_arc(l, R_SUN_OUT, 14, a - 3.5f, a + 3.5f, C_ALARM);
+    }
+
     if (!valid) {
         return;
     }
@@ -631,7 +641,7 @@ static void update_center(const struct tm *tm, time_t now)
     if (g_set.alarm_on) {
         lv_label_set_text_fmt(s_bottom, "%s   " LV_SYMBOL_BELL " %02d:%02d", temp, g_set.alarm_hour, g_set.alarm_min);
     } else {
-        lv_label_set_text(s_bottom, temp);
+        lv_label_set_text_fmt(s_bottom, "%s   " LV_SYMBOL_BELL " off", temp);
     }
 }
 
@@ -677,6 +687,27 @@ static void time_clicked_cb(lv_event_t *e)
     alarm_open_editor();
 }
 
+/* Long hold on the rim: set the alarm to that time of day, to the nearest half hour. */
+static void dial_long_pressed_cb(lv_event_t *e)
+{
+    lv_indev_t *indev = lv_indev_active();
+    if (!indev) {
+        return;
+    }
+    lv_point_t p;
+    lv_indev_get_point(indev, &p);
+    int hour, min;
+    if (mt_rim_to_alarm(p.x - CX, p.y - CY, &hour, &min)) {
+        alarm_set(hour, min);
+    }
+}
+
+/* Long hold on the bell line: alarm off, or back on at the time it had. */
+static void bell_long_pressed_cb(lv_event_t *e)
+{
+    alarm_set_enabled(!g_set.alarm_on);
+}
+
 static lv_obj_t *make_label(lv_obj_t *parent, const lv_font_t *font, lv_color_t color, int y_offset)
 {
     lv_obj_t *lbl = lv_label_create(parent);
@@ -698,8 +729,10 @@ void face_create(void)
     lv_obj_remove_style_all(s_dial);
     lv_obj_set_size(s_dial, 2 * CX, 2 * CY);
     lv_obj_set_pos(s_dial, 0, 0);
-    lv_obj_remove_flag(s_dial, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(s_dial, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_dial, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_dial, dial_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_add_event_cb(s_dial, dial_long_pressed_cb, LV_EVENT_LONG_PRESSED, NULL);
 
     s_seconds = lv_obj_create(scr);
     lv_obj_remove_style_all(s_seconds);
@@ -726,6 +759,15 @@ void face_create(void)
     lv_obj_add_flag(s_time, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_ext_click_area(s_time, 20);
     lv_obj_add_event_cb(s_time, time_clicked_cb, LV_EVENT_CLICKED, NULL);
+
+    /* Long hold on the bell line switches the alarm off (or back on). */
+    lv_obj_add_flag(s_bottom, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(s_bottom, 16);
+    lv_obj_add_event_cb(s_bottom, bell_long_pressed_cb, LV_EVENT_LONG_PRESSED, NULL);
+
+    for (lv_indev_t *indev = lv_indev_get_next(NULL); indev; indev = lv_indev_get_next(indev)) {
+        lv_indev_set_long_press_time(indev, LONG_PRESS_MS);
+    }
 
     lv_timer_create(tick_cb, 250, NULL);
 }

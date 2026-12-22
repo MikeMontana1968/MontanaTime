@@ -37,8 +37,8 @@ menu "MontanaTime"
         default y
 
     config MT_ALARM_FILE
-        string "Alarm sound file (WAV or MP3)"
-        default "/spiffs/alarm.wav"
+        string "Alarm sound file (MP3 or WAV)"
+        default "/spiffs/alarm.mp3"
 
     config MT_BRIGHT_DAY
         int "Daytime backlight brightness, percent"

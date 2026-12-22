@@ -28,7 +28,7 @@ FLAGS = [
     "-include", str(here / "sim_compat.h"),
 ]
 sources = sorted((lvgl / "src").rglob("*.c")) + [
-    main / "face.c", main / "almanac.c", main / "mt_font_time.c", main / "setup_ui.c", main / "mt_font_mono.c",
+    main / "face.c", main / "almanac.c", main / "rim.c", main / "mt_font_time.c", main / "setup_ui.c", main / "mt_font_mono.c",
     here / "sim_main.c",
 ]
 

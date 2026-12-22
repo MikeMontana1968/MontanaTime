@@ -8,6 +8,7 @@ idf_component_register(
         "face.c"
         "alarm.c"
         "brightness.c"
+        "rim.c"
         "kbd_decode.c"
         "usb_kbd.c"
         "geo.c"
